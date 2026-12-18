@@ -217,6 +217,7 @@ struct App {
     waterfall: Vec<egui::Color32>, // HISTORY行 × BINS列、先頭が最新
     texture: Option<egui::TextureHandle>,
     last_data: Option<Instant>,
+    peak: f32, // 直近チャンクの入力ピーク値（無音の判別用）
     floor: f32,
     range: f32,
     smoothing: f32,
@@ -237,12 +238,14 @@ impl App {
             waterfall: vec![egui::Color32::BLACK; HISTORY * BINS],
             texture: None,
             last_data: None,
+            peak: 0.0,
             floor: -110.0,
             range: 80.0,
             smoothing: 0.5,
         }
     }
     fn push(&mut self, samples: &[f32]) {
+        self.peak = samples.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         self.latest = self.fft.spectrum_db(samples);
         for (a, &v) in self.average.iter_mut().zip(&self.latest) {
             *a = self.smoothing * *a + (1.0 - self.smoothing) * v;
@@ -275,8 +278,12 @@ impl eframe::App for App {
                 Msg::Error(e) => self.status = e,
             }
         }
-        if changed {
-            self.status = "receiving".into();
+        if changed && self.last_data.is_some() {
+            self.status = if self.peak == 0.0 {
+                "receiving, but input is silent (all zero)".into()
+            } else {
+                format!("receiving, peak {:.1} dBFS", 20.0 * self.peak.log10())
+            };
         } else if matches!(self.last_data, Some(t) if t.elapsed() > Duration::from_secs(2)) {
             self.status = "stale (no IF data for 2 s)".into();
         }
