@@ -4,7 +4,7 @@ use std::sync::mpsc::{channel, Sender, Receiver};
 use std::io::{self,BufRead};
 
 // プロセス間通信用のクレート
-use interprocess::local_socket::LocalSocketStream;
+use interprocess::local_socket::{LocalSocketListener, LocalSocketStream};
 use std::io::Write;
 
 mod constants;
@@ -95,6 +95,9 @@ fn main() -> Result<(), anyhow::Error> {
     output_stream.play()?;
 
     // UI用スレッドの生成
+    // 端末UIなど別プロセスからのコマンド受付（/tmp/thsdr_cmd）
+    start_command_socket_thread(tx.clone());
+
     let key_input_thread = start_key_input_thread(tx);
 
     // データ処理用スレッド
@@ -110,44 +113,77 @@ fn main() -> Result<(), anyhow::Error> {
     Ok(())
 }
 
+// コマンド文字列1行を処理する。終了コマンドまたは送信失敗のときfalseを返す。
+fn handle_command_line(line: &str, tx: &Sender<InternalCommand>) -> bool {
+    let internalcomm = match UiCommand::from_str(line) {
+        Some(command) => {
+            // コマンドのデコード
+            println!("OK");
+            command_decode( command )
+        }
+        None => {
+            InternalCommand::None
+        }
+    };
+
+    if let InternalCommand::None = internalcomm {
+        println!("Invalid command");
+        return true;
+    }
+    let finished = matches!(internalcomm, InternalCommand::EXIT);
+    // 処理スレッドにコマンドを送信する。
+    if tx.send( internalcomm ).is_err() {
+        eprintln!("Error sending key input result to output thread");
+        return false;
+    }
+    if finished {
+        println!("Program finished.");
+        return false; // プログラムを終了する
+    }
+    true
+}
+
 fn start_key_input_thread(tx: Sender<InternalCommand>) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let stdin = io::stdin();
         let handle = stdin.lock();
         for line in handle.lines() {
             let line = line.expect("Failed to read line");
-
-            let internalcomm = match UiCommand::from_str(&line) {
-                Some(command) => {
-                    // コマンドのデコード
-                    println!("OK");
-                    command_decode( command )
-                }
-                None => {
-                    InternalCommand::None
-                }
-            };
-
-            if let InternalCommand::None = internalcomm {
-                println!("Invalid command");
-            }
-            else {
-                let mut finished = false;
-                // 処理スレッドにコマンドを送信する。
-                if let InternalCommand::EXIT = internalcomm {
-                    finished = true;
-                }
-                if tx.send( internalcomm ).is_err() {
-                    eprintln!("Error sending key input result to output thread");
-                    break;
-                }
-                if finished {
-                    println!("Program finished.");
-                    break; // プログラムを終了する
-                }
+            if !handle_command_line(&line, &tx) {
+                break;
             }
         }
     })
+}
+
+// 名前付きパイプ /tmp/thsdr_cmd でコマンドを受け付ける。
+// 1行1コマンドで、キーボード入力と同じ書式を使う（例: "AM 6"）。
+pub const COMMAND_SOCKET: &str = "/tmp/thsdr_cmd";
+
+fn start_command_socket_thread(tx: Sender<InternalCommand>) {
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(COMMAND_SOCKET); // 前回の残りを削除
+    let listener = match LocalSocketListener::bind(COMMAND_SOCKET) {
+        Ok(listener) => listener,
+        Err(e) => {
+            println!("コマンド用名前付きパイプを作成できません: {}", e);
+            return;
+        }
+    };
+    thread::spawn(move || {
+        for connection in listener.incoming() {
+            let Ok(connection) = connection else { continue };
+            let tx = tx.clone();
+            thread::spawn(move || {
+                for line in io::BufReader::new(connection).lines() {
+                    let Ok(line) = line else { break };
+                    if !handle_command_line(line.trim(), &tx) {
+                        break;
+                    }
+                }
+            });
+        }
+    });
 }
 
 fn create_input_stream(
