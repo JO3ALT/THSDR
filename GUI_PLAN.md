@@ -12,16 +12,23 @@ Windows版とRaspberry Piの携帯版で、できるだけ共通のコードと�
 - 携帯版の開発機：Raspberry Pi 5を使用する予定。
 - 実機なしでもGUIの開発・操作確認ができるよう、デモモードを維持する。
 
-## GUI技術の候補
+## UIの構成
 
-Rustの **egui＋eframe** を第一候補とする。既存のRust実装を活用し、
-WindowsとLinuxで共通のGUIを構築する。
+操作UIは次の2本立てとする（2026年12月18日に方針を確定）。
 
-eframeでは描画方式を選択できるため、Raspberry Piの環境に合わせて選定する。
-採用するバージョンと描画方式は、WindowsとPiでの試作・動作確認後に確定する。
-Pi 3での描画性能は、現時点では未検証である。
+- **端末上のTUI**：`examples/radio_ui`（Rust、crossterm）。実装済み。
+- **GUI**：Lazarus（Free Pascal、LCL）で作成する。WindowsとRaspberry Piの両方で動かす。
 
-参考：[eframe公式資料](https://docs.rs/eframe/latest/eframe/)
+どちらも別プロセスとして、信号処理部・無線機制御と名前付きパイプで連携する
+（`/tmp/thsdr_cmd`、`/tmp/rssi`、`/tmp/ifout`、`/tmp/thsdr_freq`。READMEの「全体の起動手順」を参照）。
+IFスペクトラム・ウォーターフォール表示（`examples/spectrum.rs`）は、egui＋eframeによる独立したウィンドウとする。
+
+Lazarus側で確認する事項：
+
+- Windowsで `interprocess` が使う名前付きパイプ名（`\\.\pipe\...`）への接続方法
+- LinuxでFree Pascalの `sockets` ユニットからUnixドメインソケットへ接続できること
+- 周波数設定をLazarusから直接シリアル通信で行うか、TUIの無線機制御を共用するか
+
 
 ## 構成
 
