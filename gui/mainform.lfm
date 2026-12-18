@@ -1,0 +1,319 @@
+object MainFrm: TMainFrm
+  Left = 1425
+  Height = 514
+  Top = 680
+  Width = 560
+  Caption = 'THSDR'
+  ClientHeight = 514
+  ClientWidth = 560
+  Position = poScreenCenter
+  LCLVersion = '4.8.0.0'
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  object ConnectionGroup: TGroupBox
+    Left = 8
+    Height = 80
+    Top = 408
+    Width = 544
+    Caption = '接続'
+    ClientHeight = 60
+    ClientWidth = 540
+    TabOrder = 0
+    object PortLabel: TLabel
+      Left = 8
+      Height = 18
+      Top = 8
+      Width = 39
+      Caption = 'ポート'
+    end
+    object PortCombo: TComboBox
+      Left = 72
+      Height = 27
+      Top = 4
+      Width = 150
+      ItemHeight = 0
+      Items.Strings = (
+        'COM5'
+        '/dev/ttyACM0'
+        '/dev/ttyUSB0'
+      )
+      TabOrder = 0
+    end
+    object ConnectButton: TButton
+      Left = 232
+      Height = 29
+      Top = 4
+      Width = 90
+      Caption = '接続'
+      TabOrder = 1
+      OnClick = ConnectButtonClick
+    end
+    object DemoCheck: TCheckBox
+      Left = 336
+      Height = 22
+      Top = 8
+      Width = 49
+      Caption = 'デモ'
+      TabOrder = 2
+      OnChange = DemoCheckChange
+    end
+    object InitCheck: TCheckBox
+      Left = 8
+      Height = 22
+      Top = 36
+      Width = 114
+      Caption = '初期化列を送る'
+      Checked = True
+      State = cbChecked
+      TabOrder = 3
+    end
+    object RssiCheck: TCheckBox
+      Left = 160
+      Height = 22
+      Top = 36
+      Width = 91
+      Caption = 'RSSIを受信'
+      Checked = True
+      State = cbChecked
+      TabOrder = 4
+    end
+  end
+  object FrequencyGroup: TGroupBox
+    Left = 8
+    Height = 200
+    Top = 8
+    Width = 544
+    Caption = '周波数（無線機本体）'
+    ClientHeight = 180
+    ClientWidth = 540
+    TabOrder = 1
+    object FreqDisplay: TLabel
+      Left = 8
+      Height = 38
+      Top = 4
+      Width = 218
+      Caption = '---.------ MHz'
+      Font.Height = -32
+      Font.Style = [fsBold]
+      ParentFont = False
+    end
+    object BandRadio: TRadioGroup
+      Left = 400
+      Height = 52
+      Top = 0
+      Width = 132
+      AutoFill = True
+      Caption = 'バンド'
+      ChildSizing.LeftRightSpacing = 6
+      ChildSizing.EnlargeHorizontal = crsHomogenousChildResize
+      ChildSizing.EnlargeVertical = crsHomogenousChildResize
+      ChildSizing.ShrinkHorizontal = crsScaleChilds
+      ChildSizing.ShrinkVertical = crsScaleChilds
+      ChildSizing.Layout = cclLeftToRightThenTopToBottom
+      ChildSizing.ControlsPerLine = 2
+      ClientHeight = 32
+      ClientWidth = 128
+      Columns = 2
+      ItemIndex = 1
+      Items.Strings = (
+        'A'
+        'B'
+      )
+      TabOrder = 0
+      OnClick = BandRadioClick
+    end
+    object FreqInputLabel: TLabel
+      Left = 8
+      Height = 19
+      Top = 68
+      Width = 120
+      Caption = '周波数入力（MHz）'
+    end
+    object FreqEdit: TEdit
+      Left = 140
+      Height = 25
+      Top = 64
+      Width = 160
+      TabOrder = 1
+      TextHint = '145.000000'
+      OnKeyPress = FreqEditKeyPress
+    end
+    object SetButton: TButton
+      Left = 308
+      Height = 29
+      Top = 64
+      Width = 80
+      Caption = '設定'
+      TabOrder = 2
+      OnClick = SetButtonClick
+    end
+    object StepLabel: TLabel
+      Left = 8
+      Height = 18
+      Top = 112
+      Width = 52
+      Caption = 'ステップ'
+    end
+    object StepCombo: TComboBox
+      Left = 140
+      Height = 25
+      Top = 108
+      Width = 110
+      ItemHeight = 0
+      Items.Strings = (
+        '1 Hz'
+        '10 Hz'
+        '20 Hz'
+        '100 Hz'
+        '500 Hz'
+        '1 kHz'
+        '5 kHz'
+        '10 kHz'
+        '100 kHz'
+      )
+      Style = csDropDownList
+      TabOrder = 3
+    end
+    object UpButton: TButton
+      Left = 260
+      Height = 29
+      Top = 108
+      Width = 60
+      Caption = '▲'
+      TabOrder = 4
+      OnClick = UpButtonClick
+    end
+    object DownButton: TButton
+      Left = 328
+      Height = 29
+      Top = 108
+      Width = 60
+      Caption = '▼'
+      TabOrder = 5
+      OnClick = DownButtonClick
+    end
+    object RefreshButton: TButton
+      Left = 400
+      Height = 29
+      Top = 108
+      Width = 132
+      Caption = '再取得'
+      TabOrder = 6
+      OnClick = RefreshButtonClick
+    end
+  end
+  object RssiGroup: TGroupBox
+    Left = 8
+    Height = 64
+    Top = 208
+    Width = 544
+    Caption = 'RSSI'
+    ClientHeight = 45
+    ClientWidth = 540
+    TabOrder = 2
+    object RssiBar: TProgressBar
+      Left = 8
+      Height = 20
+      Top = 8
+      Width = 380
+      Max = 11
+      TabOrder = 0
+    end
+    object RssiValue: TLabel
+      Left = 400
+      Height = 17
+      Top = 10
+      Width = 48
+      Caption = 'waiting'
+    end
+  end
+  object DemodGroup: TGroupBox
+    Left = 8
+    Height = 112
+    Top = 288
+    Width = 544
+    Caption = '復調（THSDR信号処理部）'
+    ClientHeight = 92
+    ClientWidth = 540
+    TabOrder = 3
+    object ModeLabel: TLabel
+      Left = 8
+      Height = 18
+      Top = 10
+      Width = 39
+      Caption = 'モード'
+    end
+    object ModeCombo: TComboBox
+      Left = 60
+      Height = 25
+      Top = 6
+      Width = 120
+      ItemHeight = 0
+      Items.Strings = (
+        'AM'
+        'USB'
+        'LSB'
+        'AM(USB)'
+        'AM(LSB)'
+      )
+      Style = csDropDownList
+      TabOrder = 0
+      OnChange = ModeComboChange
+    end
+    object WidthLabel: TLabel
+      Left = 192
+      Height = 18
+      Top = 10
+      Width = 26
+      Caption = '帯域'
+    end
+    object WidthCombo: TComboBox
+      Left = 240
+      Height = 29
+      Top = 6
+      Width = 100
+      ItemHeight = 0
+      Style = csDropDownList
+      TabOrder = 1
+      OnChange = WidthComboChange
+    end
+    object ResendButton: TButton
+      Left = 352
+      Height = 29
+      Top = 6
+      Width = 80
+      Caption = '再送'
+      TabOrder = 2
+      OnClick = ResendButtonClick
+    end
+    object IfOutButton: TButton
+      Left = 440
+      Height = 29
+      Top = 6
+      Width = 92
+      Caption = 'IF表示開始'
+      TabOrder = 3
+      OnClick = IfOutButtonClick
+    end
+    object DemodStatus: TLabel
+      Left = 8
+      Height = 18
+      Top = 52
+      Width = 39
+      Caption = '未送信'
+    end
+  end
+  object StatusBar: TStatusBar
+    Left = 0
+    Height = 21
+    Top = 493
+    Width = 560
+    Panels = <>
+  end
+  object PollTimer: TTimer
+    Interval = 100
+    OnTimer = PollTimerTimer
+    Left = 500
+    Top = 490
+  end
+end

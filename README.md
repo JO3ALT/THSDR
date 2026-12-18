@@ -179,7 +179,32 @@ cargo run --release --bin thsdr
 - Pi 3では描画負荷を下げるため `--fps 10`〜`15` から試してください。信号処理部は `--release` を推奨します。
 - 初期ウィンドウサイズは800×480の画面に収まる大きさです。
 
-## 8. 全体の起動手順
+## 8. GUI（Lazarus版）
+
+`gui/` に、端末UIと同じ機能を持つLazarus（4.8で確認）のGUIがあります。
+Lazarus IDEで `gui/thsdr_gui.lpi` を開いて実行するか、次のコマンドでビルドします。
+
+```bash
+cd gui
+lazbuild thsdr_gui.lpi
+./thsdr_gui            # Windowsでは thsdr_gui.exe
+```
+
+| 部品 | 機能（端末UIの操作） |
+|---|---|
+| 周波数入力（MHz）＋設定／Enter | 周波数を設定して読み戻す（数字＋Enter） |
+| ステップ、▲／▼ | 読み戻した周波数からステップ分上下（`[` `]`、↑↓） |
+| バンド A／B | バンドを切り替えて問い合わせる（Tab） |
+| 再取得 | 本体の周波数を再取得（`r`） |
+| RSSI | thsdrの `RSSI rssi` で受け取った値を表示 |
+| モード、帯域、再送、IF表示開始 | thsdrへ送信（`m` `b` `s` `w`） |
+| ポート、接続／切断、デモ、初期化列を送る、RSSIを受信 | 起動引数（ポート名、`--demo`、`--no-init`、`--no-rssi`） |
+
+モード・帯域の変更は、無線機の接続とは関係なくthsdrへ送ります（デモ接続中は送りません）。
+表示中バンドの周波数は、スペクトラム表示へ `/tmp/thsdr_freq` で送ります。
+端末UIとGUIは、同じ名前付きパイプ（`/tmp/rssi`）を使うため同時には使えません。
+
+## 9. 全体の起動手順
 
 端末UI、信号処理部、スペクトラム表示はそれぞれ別のプロセスです。プロセス間の通信には、
 同じPC内だけで使う名前付きパイプ（Windowsは名前付きパイプ、LinuxはUnixドメインソケット）を使います。
@@ -196,7 +221,7 @@ cargo run --release --bin thsdr
 ```powershell
 # 1. スペクトラム・ウォーターフォール表示（別ウィンドウ）
 cargo run --example spectrum
-# 2. 端末UI（RSSIの受け口を作るため、thsdrより先に起動）
+# 2. 端末UI（RSSIの受け口を作るため、thsdrより先に起動。GUIを使う場合は gui/thsdr_gui で接続）
 cargo run --example radio_ui -- COM5
 # 3. 信号処理部
 cargo run --release --bin thsdr

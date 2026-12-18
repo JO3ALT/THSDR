@@ -1,0 +1,6 @@
+lib/
+backup/
+*.lps
+*.res
+thsdr_gui
+thsdr_gui.exe
