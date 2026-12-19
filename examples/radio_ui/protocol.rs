@@ -2,7 +2,7 @@ use std::{
     io,
     time::{Duration, Instant},
 };
-// Wire format reconstructed in THD75/analysis/TH-D75_serial_protocol_ja.md.
+// TH-D75のシリアルコマンド（115200 bps、8N1、行末CR）。
 pub const MAX_HZ: u64 = 9_999_999_999;
 
 pub fn query(band: u8) -> String {

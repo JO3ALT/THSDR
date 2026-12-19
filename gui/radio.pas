@@ -1,8 +1,8 @@
 unit radio;
 
-{ TH-D75のシリアル制御（周波数の設定・問い合わせ）
-  examples/radio_ui/protocol.rs と同じ仕様。根拠は THD75/analysis/TH-D75_serial_protocol_ja.md
-  （実機未検証）。通信条件は115200 bps、8N1、フロー制御なし、DTR/RTS有効。 }
+{ TH-D75のシリアル制御（周波数・モード・ステップ・IF出力）
+  examples/radio_ui/protocol.rs と同じ仕様。
+  通信条件は115200 bps、8N1、フロー制御なし、DTR/RTS有効。 }
 
 {$mode objfpc}{$H+}
 
@@ -245,7 +245,7 @@ begin
   SerSetRTS(Port, True);
   if SendInit then
   begin
-    // ARFC-D75の初期化列（解析資料のとおり）
+    // 接続時の初期化列
     WriteText(Port, #13#13);
     Sleep(300);
     WriteText(Port, #3#13#13'TC 1'#13#13#13);

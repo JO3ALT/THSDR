@@ -247,7 +247,7 @@ fn connect(name: &str, initialize: bool) -> Result<Box<dyn SerialPort>, String> 
     port.write_request_to_send(true)
         .map_err(|e| e.to_string())?;
     if initialize {
-        // ARFC-D75の初期化列。応答（'?'が複数）は遅れて届くので読み捨てる。
+        // 接続時の初期化列。応答（'?'が複数）は遅れて届くので読み捨てる。
         let _ = port.write_all(b"\r\r");
         thread::sleep(Duration::from_millis(300));
         let _ = port.write_all(b"\x03\r\rTC 1\r\r\r");
