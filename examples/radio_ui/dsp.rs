@@ -1,5 +1,5 @@
 //! THSDR信号処理部の復調モード・帯域の選択と、コマンド名前付きパイプへの送信。
-//! 無線機本体の設定（MDコマンド）は変更しない。
+//! 無線機本体のモード（MD）は radio_mode() の値をUI側で設定する。
 use interprocess::local_socket::LocalSocketStream;
 use std::io::Write;
 
@@ -32,6 +32,16 @@ impl DspMode {
     }
     pub fn next_width(&mut self) {
         self.width = (self.width + 1) % MODES[self.mode].2.len();
+    }
+    pub fn set_mode(&mut self, mode: usize) {
+        if mode < MODES.len() && mode != self.mode {
+            self.mode = mode;
+            self.width = 0;
+        }
+    }
+    /// 無線機に設定するモード（MD）。AM(USB)・AM(LSB)はthsdr側の復調方式なので無線機はAM。
+    pub fn radio_mode(&self) -> u8 {
+        [2, 4, 3, 2, 2][self.mode]
     }
     pub fn label(&self) -> String {
         let (name, _, widths) = MODES[self.mode];
@@ -87,7 +97,10 @@ mod tests {
         m.next_width();
         assert_eq!(m.command(), "AM 3");
         m.next_mode();
-        assert_eq!((m.command(), m.label()), ("USB 2".into(), "USB 2 kHz".into()));
+        assert_eq!(
+            (m.command(), m.label()),
+            ("USB 2".into(), "USB 2 kHz".into())
+        );
         m.next_width();
         m.next_width();
         assert_eq!(m.command(), "USB 5");
