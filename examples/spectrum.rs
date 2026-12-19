@@ -280,7 +280,8 @@ impl eframe::App for App {
             self.status = if self.peak == 0.0 {
                 "receiving, but input is silent (all zero)".into()
             } else {
-                format!("receiving, peak {:.1} dBFS", 20.0 * self.peak.log10())
+                // 符号＋整数2桁＋小数1桁の固定幅（例: -06.2）にして、文字が跳ねないようにする
+                format!("receiving, peak {:+05.1} dBFS", (20.0 * self.peak.log10()).clamp(-99.9, 0.0))
             };
         } else if matches!(self.last_data, Some(t) if t.elapsed() > Duration::from_secs(2)) {
             self.status = "stale (no IF data for 2 s)".into();
@@ -290,11 +291,13 @@ impl eframe::App for App {
             // 小型画面では折り返して配置する
             ui.spacing_mut().slider_width = 70.0;
             ui.horizontal_wrapped(|ui| {
-                ui.label(&self.status);
-                ui.separator();
                 ui.add(egui::Slider::new(&mut self.floor, -160.0..=-20.0).text("floor"));
                 ui.add(egui::Slider::new(&mut self.range, 20.0..=140.0).text("range"));
                 ui.add(egui::Slider::new(&mut self.smoothing, 0.0..=0.95).text("avg"));
+                // 状態は右端に置く（桁数が変わってもスライダーが動かないように）
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(&self.status).monospace());
+                });
             });
         });
 
