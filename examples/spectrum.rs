@@ -208,7 +208,6 @@ struct App {
     fft: Fft,
     frame_interval: Duration,
     rx: Receiver<Msg>,
-    source: String,
     tuned: Option<u64>,
     if_center: f64,
     status: String,
@@ -224,12 +223,11 @@ struct App {
 }
 
 impl App {
-    fn new(rx: Receiver<Msg>, source: String, fps: u32, tuned: Option<u64>, if_center: f64) -> Self {
+    fn new(rx: Receiver<Msg>, fps: u32, tuned: Option<u64>, if_center: f64) -> Self {
         Self {
             fft: Fft::new(),
             frame_interval: Duration::from_secs_f32(1.0 / fps as f32),
             rx,
-            source,
             tuned,
             if_center,
             status: "waiting for IF data".into(),
@@ -292,11 +290,7 @@ impl eframe::App for App {
             // 小型画面では折り返して配置する
             ui.spacing_mut().slider_width = 70.0;
             ui.horizontal_wrapped(|ui| {
-                let tuned = self
-                    .tuned
-                    .map(|hz| format!("{:.6} MHz", hz as f64 / 1e6))
-                    .unwrap_or_else(|| "freq unknown (IF axis)".into());
-                ui.label(format!("{}  |  {}  |  {}", tuned, self.source, self.status));
+                ui.label(&self.status);
                 ui.separator();
                 ui.add(egui::Slider::new(&mut self.floor, -160.0..=-20.0).text("floor"));
                 ui.add(egui::Slider::new(&mut self.range, 20.0..=140.0).text("range"));
@@ -318,14 +312,14 @@ impl eframe::App for App {
             let grid = egui::Stroke::new(1.0, egui::Color32::from_gray(50));
             painter.rect_filled(spec, 0.0, egui::Color32::from_gray(15));
 
-            // 周波数目盛り：設定周波数がわかれば受信周波数、なければIF周波数
+            // 周波数目盛り：受信周波数（MHz）。設定周波数が届くまでは数値を出さない。
             let x_of = |if_hz: f64| spec.left() + spec.width() * (if_hz / (FS as f64 / 2.0)) as f32;
             let ticks: Vec<(f64, String)> = match self.tuned {
                 Some(tuned) => rf_ticks(tuned, self.if_center)
                     .into_iter()
                     .map(|rf| (rf as f64 - tuned as f64 + self.if_center, format!("{:.3}", rf as f64 / 1e6)))
                     .collect(),
-                None => (0..=24).step_by(4).map(|k| (k as f64 * 1e3, format!("{} kHz", k))).collect(),
+                None => (0..=24).step_by(4).map(|k| (k as f64 * 1e3, String::new())).collect(),
             };
             for (if_hz, label) in ticks {
                 let x = x_of(if_hz);
@@ -334,8 +328,8 @@ impl eframe::App for App {
                     egui::pos2(x.clamp(axis.left() + 24.0, axis.right() - 24.0), axis.center().y),
                     egui::Align2::CENTER_CENTER,
                     label,
-                    egui::FontId::proportional(11.0),
-                    egui::Color32::LIGHT_GRAY,
+                    egui::FontId::proportional(13.0),
+                    egui::Color32::BLACK,
                 );
             }
             if self.tuned.is_some() {
@@ -347,8 +341,8 @@ impl eframe::App for App {
                     egui::pos2(axis.right() - 2.0, axis.center().y),
                     egui::Align2::RIGHT_CENTER,
                     "MHz",
-                    egui::FontId::proportional(11.0),
-                    egui::Color32::GRAY,
+                    egui::FontId::proportional(13.0),
+                    egui::Color32::BLACK,
                 );
             }
             // レベル目盛り（20 dBごと）
@@ -438,15 +432,12 @@ fn main() -> eframe::Result {
         let tx = tx.clone();
         thread::spawn(move || listen_freq(tx));
     }
-    let source = if demo_mode {
+    if demo_mode {
         thread::spawn(move || demo(tx));
-        "DEMO (simulated IF)".to_string()
     } else {
         let path = format!("/tmp/{}", name);
-        let p = path.clone();
-        thread::spawn(move || listen(p, tx));
-        path
-    };
+        thread::spawn(move || listen(path, tx));
+    }
     eframe::run_native(
         "THSDR IF spectrum / waterfall",
         eframe::NativeOptions {
@@ -457,7 +448,7 @@ fn main() -> eframe::Result {
                 .with_fullscreen(fullscreen),
             ..Default::default()
         },
-        Box::new(move |_cc| Ok(Box::new(App::new(rx, source, fps, tuned, if_center)))),
+        Box::new(move |_cc| Ok(Box::new(App::new(rx, fps, tuned, if_center)))),
     )
 }
 

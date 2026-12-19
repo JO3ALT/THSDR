@@ -32,12 +32,8 @@ object MainFrm: TMainFrm
       Top = 4
       Width = 150
       ItemHeight = 0
-      Items.Strings = (
-        'COM5'
-        '/dev/ttyACM0'
-        '/dev/ttyUSB0'
-      )
       TabOrder = 0
+      OnDropDown = PortComboDropDown
     end
     object ConnectButton: TButton
       Left = 232
@@ -47,15 +43,6 @@ object MainFrm: TMainFrm
       Caption = '接続'
       TabOrder = 1
       OnClick = ConnectButtonClick
-    end
-    object DemoCheck: TCheckBox
-      Left = 336
-      Height = 22
-      Top = 8
-      Width = 49
-      Caption = 'デモ'
-      TabOrder = 2
-      OnChange = DemoCheckChange
     end
     object InitCheck: TCheckBox
       Left = 8
@@ -83,7 +70,7 @@ object MainFrm: TMainFrm
     Height = 200
     Top = 8
     Width = 544
-    Caption = '周波数（無線機本体）'
+    Caption = '周波数（無線機本体・Bバンド）'
     ClientHeight = 180
     ClientWidth = 540
     TabOrder = 1
@@ -96,31 +83,6 @@ object MainFrm: TMainFrm
       Font.Height = -32
       Font.Style = [fsBold]
       ParentFont = False
-    end
-    object BandRadio: TRadioGroup
-      Left = 400
-      Height = 52
-      Top = 0
-      Width = 132
-      AutoFill = True
-      Caption = 'バンド'
-      ChildSizing.LeftRightSpacing = 6
-      ChildSizing.EnlargeHorizontal = crsHomogenousChildResize
-      ChildSizing.EnlargeVertical = crsHomogenousChildResize
-      ChildSizing.ShrinkHorizontal = crsScaleChilds
-      ChildSizing.ShrinkVertical = crsScaleChilds
-      ChildSizing.Layout = cclLeftToRightThenTopToBottom
-      ChildSizing.ControlsPerLine = 2
-      ClientHeight = 32
-      ClientWidth = 128
-      Columns = 2
-      ItemIndex = 1
-      Items.Strings = (
-        'A'
-        'B'
-      )
-      TabOrder = 0
-      OnClick = BandRadioClick
     end
     object FreqInputLabel: TLabel
       Left = 8
@@ -135,7 +97,6 @@ object MainFrm: TMainFrm
       Top = 64
       Width = 160
       TabOrder = 1
-      TextHint = '145.000000'
       OnKeyPress = FreqEditKeyPress
     end
     object SetButton: TButton
@@ -161,18 +122,26 @@ object MainFrm: TMainFrm
       Width = 110
       ItemHeight = 0
       Items.Strings = (
-        '1 Hz'
-        '10 Hz'
         '20 Hz'
         '100 Hz'
         '500 Hz'
         '1 kHz'
         '5 kHz'
+        '6.25 kHz'
+        '8.33 kHz'
+        '9 kHz'
         '10 kHz'
+        '12.5 kHz'
+        '15 kHz'
+        '20 kHz'
+        '25 kHz'
+        '30 kHz'
+        '50 kHz'
         '100 kHz'
       )
       Style = csDropDownList
       TabOrder = 3
+      OnChange = StepComboChange
     end
     object UpButton: TButton
       Left = 260
@@ -193,11 +162,11 @@ object MainFrm: TMainFrm
       OnClick = DownButtonClick
     end
     object RefreshButton: TButton
-      Left = 400
+      Left = 396
       Height = 29
       Top = 108
-      Width = 132
-      Caption = '再取得'
+      Width = 140
+      Caption = '本体の周波数を読む'
       TabOrder = 6
       OnClick = RefreshButtonClick
     end
@@ -207,17 +176,16 @@ object MainFrm: TMainFrm
     Height = 64
     Top = 208
     Width = 544
-    Caption = 'RSSI'
+    Caption = 'Sメーター'
     ClientHeight = 45
     ClientWidth = 540
     TabOrder = 2
-    object RssiBar: TProgressBar
+    object SMeter: TPaintBox
       Left = 8
-      Height = 20
-      Top = 8
+      Height = 38
+      Top = 2
       Width = 380
-      Max = 11
-      TabOrder = 0
+      OnPaint = SMeterPaint
     end
     object RssiValue: TLabel
       Left = 400
@@ -276,15 +244,6 @@ object MainFrm: TMainFrm
       Style = csDropDownList
       TabOrder = 1
       OnChange = WidthComboChange
-    end
-    object ResendButton: TButton
-      Left = 352
-      Height = 29
-      Top = 6
-      Width = 80
-      Caption = '再送'
-      TabOrder = 2
-      OnClick = ResendButtonClick
     end
     object IfOutButton: TButton
       Left = 440

@@ -1,6 +1,9 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::thread;
-use std::sync::mpsc::{channel, Sender, Receiver};
+use std::sync::mpsc::{channel, Sender, Receiver, RecvTimeoutError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use std::io::{self,BufRead};
 
 // プロセス間通信用のクレート
@@ -84,15 +87,28 @@ fn main() -> Result<(), anyhow::Error> {
     // 復調後データ用のチャンネル
     let( audio_tx, audio_rx ): (Sender<[f32; CHUNK_SIZE]>,Receiver<[f32; CHUNK_SIZE]>) = channel();
 
-    // 入力側デバイスのオープンと入力ストリームスレッドの起動
-    let input_device = host.default_input_device().expect("Failed to get default input device");
-    let input_stream = create_input_stream(&input_device, if_tx)?;
-    input_stream.play()?;
+    // 起動引数：--list-devices / --input 名前の一部 / --output 名前の一部
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--list-devices") {
+        list_devices(&host);
+        return Ok(());
+    }
+    let arg_value = |key: &str| {
+        args.iter().position(|a| a == key).and_then(|i| args.get(i + 1)).cloned()
+    };
 
-    // 出力用デバイスのオープンと出力ストリームスレッドの起動
-    let output_device = host.default_output_device().expect("Failed to get default output device");
-    let output_stream = create_output_stream(&output_device, audio_rx)?;
-    output_stream.play()?;
+    // 入力側デバイスのオープンと入力ストリームの起動
+    // 既定ではTH-D75のUSB音声を探し、見つからなければシステム既定の入力を使う。
+    // WindowsではTH-D75の音声入力は「マイク (ADC1.0)」という名前になる。
+    let input_name = arg_value("--input");
+    let output_name = arg_value("--output");
+    let input_failed = Arc::new(AtomicBool::new(false));
+    let output_failed = Arc::new(AtomicBool::new(false));
+    let audio_rx = Arc::new(Mutex::new(audio_rx));
+    let mut input_stream = Some(open_input(&host, input_name.as_deref(), true, if_tx.clone(), input_failed.clone())?);
+
+    // 出力用デバイスのオープンと出力ストリームの起動
+    let mut output_stream = Some(open_output(&host, output_name.as_deref(), audio_rx.clone(), output_failed.clone())?);
 
     // UI用スレッドの生成
     // 端末UIなど別プロセスからのコマンド受付（/tmp/thsdr_cmd）
@@ -104,13 +120,104 @@ fn main() -> Result<(), anyhow::Error> {
     // (tx,rx) チャンネルは、処理の種類を決定するコマンド
     let process_thread = thread::spawn(move || process_thread(if_rx, audio_tx, rx));
 
-    // UI用スレッドの実行と終了待ち
-    key_input_thread.join().unwrap();
+    // EXITコマンド（キーボードまたはパイプ）で処理スレッドが終わったら終了する。
+    // GUIから標準入力なしで起動された場合はキー入力スレッドがすぐ終わるので待たない。
+    let _ = key_input_thread;
 
-    // コマンドで終了させる。
+    // 音声デバイスを見張る。無線機のUSB音声は、シリアルポートを閉じたときなどに一時的に
+    // 消えることがある。エラーが出たらストリームを閉じ、デバイスが戻るまで開き直す。
+    while !process_thread.is_finished() {
+        thread::sleep(Duration::from_millis(500));
+        if input_failed.load(Ordering::SeqCst) {
+            input_stream = None;
+            // 開き直すときは既定の入力に逃げず、無線機の音声デバイスが戻るのを待つ
+            match open_input(&host, input_name.as_deref(), false, if_tx.clone(), input_failed.clone()) {
+                Ok(s) => {
+                    input_failed.store(false, Ordering::SeqCst);
+                    input_stream = Some(s);
+                }
+                Err(e) => eprintln!("入力デバイスを開き直せません（再試行します）: {}", e),
+            }
+        }
+        if output_failed.load(Ordering::SeqCst) {
+            output_stream = None;
+            // 出力は既定のデバイスに開き直す
+            match open_output(&host, None, audio_rx.clone(), output_failed.clone()) {
+                Ok(s) => {
+                    output_failed.store(false, Ordering::SeqCst);
+                    output_stream = Some(s);
+                }
+                Err(e) => eprintln!("出力デバイスを開き直せません（再試行します）: {}", e),
+            }
+        }
+    }
+    drop((input_stream, output_stream));
     process_thread.join().unwrap();
 
     Ok(())
+}
+
+/// 入力デバイスを探してストリームを開始する。エラーが起きたら failed を立てる。
+/// use_default が真なら、無線機の音声が見つからないときシステム既定の入力を使う。
+fn open_input(
+    host: &cpal::Host,
+    name: Option<&str>,
+    use_default: bool,
+    if_tx: Sender<[f32; CHUNK_SIZE]>,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, anyhow::Error> {
+    let device = match name {
+        Some(name) => find_device(host.input_devices()?, name)
+            .ok_or_else(|| anyhow::anyhow!("入力デバイス \"{}\" が見つかりません（--list-devices で確認）", name))?,
+        None => find_device(host.input_devices()?, "TH-D75")
+            .or_else(|| host.input_devices().ok().and_then(|d| find_device(d, "ADC1.0")))
+            .or_else(|| if use_default { host.default_input_device() } else { None })
+            .ok_or_else(|| anyhow::anyhow!("入力デバイスがありません"))?,
+    };
+    println!("入力デバイス: {}", device.name().unwrap_or_default());
+    let stream = create_input_stream(&device, if_tx, failed)?;
+    stream.play()?;
+    Ok(stream)
+}
+
+/// 出力デバイス（指定がなければ既定）を開いてストリームを開始する
+fn open_output(
+    host: &cpal::Host,
+    name: Option<&str>,
+    audio_rx: Arc<Mutex<Receiver<[f32; CHUNK_SIZE]>>>,
+    failed: Arc<AtomicBool>,
+) -> Result<cpal::Stream, anyhow::Error> {
+    let device = match name {
+        Some(name) => find_device(host.output_devices()?, name)
+            .ok_or_else(|| anyhow::anyhow!("出力デバイス \"{}\" が見つかりません（--list-devices で確認）", name))?,
+        None => host.default_output_device()
+            .ok_or_else(|| anyhow::anyhow!("出力デバイスがありません"))?,
+    };
+    println!("出力デバイス: {}", device.name().unwrap_or_default());
+    let stream = create_output_stream(&device, audio_rx, failed)?;
+    stream.play()?;
+    Ok(stream)
+}
+
+// 名前に指定文字列を含む最初のデバイスを返す（大文字小文字を区別しない）
+fn find_device<I: Iterator<Item = cpal::Device>>(devices: I, name: &str) -> Option<cpal::Device> {
+    let key = name.to_lowercase();
+    devices.into_iter().find(|d| d.name().map(|n| n.to_lowercase().contains(&key)).unwrap_or(false))
+}
+
+fn list_devices(host: &cpal::Host) {
+    println!("入力デバイス:");
+    if let Ok(devices) = host.input_devices() {
+        for d in devices {
+            println!("  {}", d.name().unwrap_or_default());
+        }
+    }
+    println!("出力デバイス:");
+    if let Ok(devices) = host.output_devices() {
+        for d in devices {
+            println!("  {}", d.name().unwrap_or_default());
+        }
+    }
 }
 
 // コマンド文字列1行を処理する。終了コマンドまたは送信失敗のときfalseを返す。
@@ -148,7 +255,7 @@ fn start_key_input_thread(tx: Sender<InternalCommand>) -> thread::JoinHandle<()>
         let stdin = io::stdin();
         let handle = stdin.lock();
         for line in handle.lines() {
-            let line = line.expect("Failed to read line");
+            let Ok(line) = line else { break };  // 標準入力がない（GUIから起動）ときは終える
             if !handle_command_line(&line, &tx) {
                 break;
             }
@@ -189,6 +296,7 @@ fn start_command_socket_thread(tx: Sender<InternalCommand>) {
 fn create_input_stream(
     device: &cpal::Device,
     if_tx: Sender<[f32; CHUNK_SIZE]>,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, anyhow::Error> {
     let config: cpal::StreamConfig = device.default_input_config()?.into();
 
@@ -212,14 +320,18 @@ fn create_input_stream(
                 }
             }
         },
-        |err| eprintln!("Input error: {:?}", err),
+        move |err| {
+            eprintln!("Input error: {:?}", err);
+            failed.store(true, Ordering::SeqCst);
+        },
     )?;
     Ok(input_stream)
 }
 
 fn create_output_stream(
     device: &cpal::Device,
-    audio_rx: Receiver<[f32; CHUNK_SIZE]>,
+    audio_rx: Arc<Mutex<Receiver<[f32; CHUNK_SIZE]>>>,
+    failed: Arc<AtomicBool>,
 ) -> Result<cpal::Stream, anyhow::Error> {
     let config: cpal::StreamConfig = device.default_output_config()?.into();
     let mut ring_buffer = RingBuffer::new();
@@ -229,9 +341,13 @@ fn create_output_stream(
         move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
 
             // チャンクのサイズとオーディオデータのサイズを合わせる必要がある。
+            // 入力が途切れている間は無音で埋める（コールバックを長く止めない）
+            let rx = audio_rx.lock().unwrap();
             while ring_buffer.available_data()*(config.channels as usize) < data.len() {
-                let audio_data: [f32; CHUNK_SIZE] = audio_rx.recv().unwrap();
-                ring_buffer.push_slice( &audio_data );
+                match rx.recv_timeout(Duration::from_millis(200)) {
+                    Ok(audio_data) => ring_buffer.push_slice( &audio_data ),
+                    Err(_) => ring_buffer.push_slice( &[0.0; CHUNK_SIZE] ),
+                }
             }
 
             for i in (0..data.len()).step_by(config.channels as usize) {
@@ -241,7 +357,10 @@ fn create_output_stream(
                 }
             }
         },
-        |err| eprintln!("Output error: {:?}", err),
+        move |err| {
+            eprintln!("Output error: {:?}", err);
+            failed.store(true, Ordering::SeqCst);
+        },
     )?;
     Ok(output_stream)
 }
@@ -313,7 +432,12 @@ fn process_thread( if_rx: Receiver<[f32; CHUNK_SIZE]>, audio_tx: Sender<[f32; CH
         };
 
         // データ待ち
-        let if_data: [f32; CHUNK_SIZE] = if_rx.recv().unwrap();
+        // 入力デバイスを開き直している間はデータが来ないので、待ち切ったらコマンドの確認に戻る
+        let if_data: [f32; CHUNK_SIZE] = match if_rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(d) => d,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
 
 
         // 中間周波数のデータを名前付きパイプに出力する。
@@ -327,7 +451,8 @@ fn process_thread( if_rx: Receiver<[f32; CHUNK_SIZE]>, audio_tx: Sender<[f32; CH
         let (mut agc_data, rssi) = agc(&filtered);
 
         // RSSI表示  表示に失敗したらfalseが返る。
-        if !rssi_output( rssi, &rssi_path ) { rssi_path = "".to_string(); };
+        // GUIの受け口が一時的にふさがっていることがあるので、失敗しても送信はやめない
+        let _ = rssi_output( rssi, &rssi_path );
 
         if bfo_freq != 0.0 {
             let bfo_signal=bfo( bfo_freq );
@@ -478,11 +603,10 @@ fn rssi_output( rssi: f32, rssi_path: &str ) -> bool {
         if let Ok(mut rssi_pipe) = rssi_pipe {
             let bytes = rssi.to_ne_bytes();  // RSSIをバイト列に変換する。
             if let Err(e) = rssi_pipe.write_all(&bytes) {
-                println!("RSSI用名前付きパイプへの書き込みに失敗しました: {}", e);
+                let _ = e;  // 毎回出すと出力があふれるので表示しない
                 return false;
             }
         } else {
-            println!("RSSI用名前付きパイプに出力できません。");
             return false;
         }
     }

@@ -48,6 +48,11 @@ function SendText(const Name, Text: string; out Err: string): Boolean;
 
 implementation
 
+{$IFDEF WINDOWS}
+const
+  PIPE_UNLIMITED_INSTANCES = 255;  // FPCのWindowsユニットに未定義
+{$ENDIF}
+
 {$IFDEF UNIX}
 { Unixドメインソケットのアドレス（パス名）を作る }
 procedure MakeAddr(const Name: string; out Addr: TUnixSockAddr; out Len: LongInt);

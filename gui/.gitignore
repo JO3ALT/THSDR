@@ -4,3 +4,5 @@ backup/
 *.res
 thsdr_gui
 thsdr_gui.exe
+*.o
+*.ppu

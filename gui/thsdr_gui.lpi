@@ -8,6 +8,7 @@
       <Scaled Value="True"/>
       <ResourceType Value="res"/>
       <UseXPManifest Value="True"/>
+      <Icon Value="0"/>
     </General>
     <BuildModes>
       <Item Name="Default" Default="True"/>
@@ -41,6 +42,10 @@
       </Unit>
       <Unit>
         <Filename Value="ipc.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="thsdrproc.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
